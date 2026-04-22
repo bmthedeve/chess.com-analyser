@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chess.com Daily Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">Chess.com Dashboard</p>
+          <div class="hero-profile" id="hero-profile">
+            <div class="hero-avatar placeholder" id="hero-avatar">B</div>
+            <div class="hero-profile-copy">
+              <p class="hero-username" id="hero-username">Balamurugan</p>
+              <p class="hero-handle" id="hero-handle">@balamurugan</p>
+            </div>
+          </div>
+          <h1>Balamurugan's Chess.com Analyzer</h1>
+          <p class="hero-text">
+            See every day you played, won, and lost. Enter any public
+            Chess.com username to pull game archives and turn them into a daily
+            performance dashboard.
+          </p>
+        </div>
+
+        <form id="search-form" class="search-card">
+          <label for="username" class="search-label">Chess.com username</label>
+          <div class="search-row">
+            <input
+              id="username"
+              name="username"
+              type="text"
+              placeholder="e.g. hikaru"
+              autocomplete="off"
+              required
+            />
+            <button type="submit" id="submit-button">Load Dashboard</button>
+          </div>
+          <p class="search-help">
+            The app reads Chess.com’s public monthly archive endpoints. No login
+            or API key needed.
+          </p>
+        </form>
+      </header>
+
+      <main class="dashboard">
+        <section class="status-panel" id="status-panel" aria-live="polite">
+          Enter a username to load game history.
+        </section>
+
+        <section class="panel filters-panel" id="filters-panel" hidden>
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Filters</p>
+              <h2>Date range and time class</h2>
+            </div>
+          </div>
+          <div class="filters-grid">
+            <div class="filter-group">
+              <label class="filter-label">Quick ranges</label>
+              <div class="preset-buttons" id="preset-buttons">
+                <button type="button" class="preset-button active" data-preset="all">All time</button>
+                <button type="button" class="preset-button" data-preset="week">This week</button>
+                <button type="button" class="preset-button" data-preset="month">Last 30 days</button>
+                <button type="button" class="preset-button" data-preset="custom">Custom</button>
+              </div>
+            </div>
+            <div class="filter-group">
+              <label class="filter-label" for="start-date">Start date</label>
+              <input id="start-date" type="date" />
+            </div>
+            <div class="filter-group">
+              <label class="filter-label" for="end-date">End date</label>
+              <input id="end-date" type="date" />
+            </div>
+            <div class="filter-group">
+              <label class="filter-label" for="time-class">Time class</label>
+              <select id="time-class">
+                <option value="all">All time classes</option>
+              </select>
+            </div>
+            <div class="filter-actions">
+              <button type="button" id="apply-filters">Apply filters</button>
+              <button type="button" id="reset-filters" class="button-secondary">Reset</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Overview</p>
+              <h2>Game result distribution</h2>
+            </div>
+          </div>
+          <div class="donut-grid" id="donut-grid">
+            <div class="empty-cell">Overview charts will appear here.</div>
+          </div>
+        </section>
+
+        <section class="summary-grid" id="summary-grid"></section>
+
+        <section class="summary-grid" id="streak-grid"></section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Ratings</p>
+              <h2>Rating trend over time</h2>
+            </div>
+            <div class="rating-header-tools">
+              <div class="preset-buttons" id="rating-mode-buttons">
+                <button type="button" class="preset-button active" data-rating-mode="all">All</button>
+                <button type="button" class="preset-button" data-rating-mode="white">White</button>
+                <button type="button" class="preset-button" data-rating-mode="black">Black</button>
+              </div>
+              <p class="panel-note" id="rating-summary">Load a player to see rating history.</p>
+            </div>
+          </div>
+          <div id="rating-chart" class="rating-chart empty-state">
+            Rating history will appear here.
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Finish reasons</p>
+              <h2>How games ended</h2>
+            </div>
+          </div>
+          <div id="finish-breakdown" class="finish-breakdown empty-state">
+            Result reason counts will appear here.
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Heatmap</p>
+              <h2>Weekday and hour performance</h2>
+            </div>
+            <p class="panel-note" id="heatmap-summary">Load a player to see when they play best.</p>
+          </div>
+          <div class="heatmap-layout">
+            <div>
+              <h3 class="subheading">By weekday</h3>
+              <div class="heat-grid heat-grid-week" id="weekday-heatmap">
+                <div class="empty-cell">Weekday heatmap will appear here.</div>
+              </div>
+            </div>
+            <div>
+              <h3 class="subheading">By hour</h3>
+              <div class="heat-grid heat-grid-hour" id="hour-heatmap">
+                <div class="empty-cell">Hour heatmap will appear here.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel table-panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Daily breakdown</p>
+              <h2>One row for each day played</h2>
+            </div>
+            <p class="panel-note" id="range-label">Click any column header to sort</p>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead id="daily-table-head">
+                <tr>
+                  <th>Date</th>
+                  <th>Games</th>
+                  <th>Wins</th>
+                  <th>Losses</th>
+                  <th>Draws</th>
+                  <th>Win rate</th>
+                </tr>
+              </thead>
+              <tbody id="daily-table-body">
+                <tr>
+                  <td colspan="6" class="empty-cell">
+                    Search for a username to populate this table.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel games-panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Latest archive games</p>
+              <h2>Recent results and finish reasons</h2>
+            </div>
+          </div>
+          <div id="recent-games" class="recent-games empty-state">
+            Recent games will appear here.
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Openings</p>
+              <h2>Opening breakdown from PGN</h2>
+            </div>
+            <p class="panel-note">ECO is the standard opening classification code.</p>
+          </div>
+          <div class="openings-grid">
+            <div>
+              <h3 class="subheading">As white</h3>
+              <div id="white-openings" class="opening-list">
+                <div class="empty-cell">White opening breakdown will appear here.</div>
+              </div>
+            </div>
+            <div>
+              <h3 class="subheading">As black</h3>
+              <div id="black-openings" class="opening-list">
+                <div class="empty-cell">Black opening breakdown will appear here.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
