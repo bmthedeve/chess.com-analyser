@@ -4,7 +4,6 @@ const RESULT_KEYS = { win: "wins", loss: "losses", draw: "draws" };
 const TIME_CLASS_ORDER = ["bullet", "blitz", "rapid", "daily", "classical", "chess960"];
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_PRESET_DAYS = 30;
-const MAX_RECENT_GAMES = 20;
 
 const form = document.getElementById("search-form");
 const usernameInput = document.getElementById("username");
@@ -146,13 +145,13 @@ form.addEventListener("submit", async (event) => {
       throw new Error("No public archives were found for this player.");
     }
 
-    setStatus(`Found ${archives.length} archive month(s). Loading recent games...`);
+    setStatus(`Found ${archives.length} archive month(s). Loading all games...`);
     const games = await fetchAllGames(archives);
     if (!games.length) {
       throw new Error("No games were found in the public archives for this player.");
     }
 
-    setStatus(`Processing ${games.length} recent games...`);
+    setStatus(`Processing ${games.length} games...`);
     await yieldToBrowser();
     currentDataset = await buildDataset(games, username);
     renderHeroProfile(profile, username);
@@ -193,29 +192,23 @@ async function fetchPlayerProfile(username) {
 }
 
 async function fetchAllGames(archives) {
-  const recentGames = [];
+  const allGames = [];
 
   for (let index = archives.length - 1; index >= 0; index -= 1) {
     const archiveUrl = archives[index];
     const archiveNumber = archives.length - index;
-    setStatus(`Loading recent archive ${archiveNumber}...`);
+    setStatus(`Loading archive ${archiveNumber} of ${archives.length}...`);
 
     const data = await fetchJsonWithTimeout(
       archiveUrl,
-      `Recent archive ${archiveNumber} timed out while loading.`,
+      `Archive ${archiveNumber} timed out while loading.`,
     );
 
     const archiveGames = data.games || [];
-    recentGames.push(...archiveGames);
-
-    if (recentGames.length >= MAX_RECENT_GAMES) {
-      break;
-    }
+    allGames.push(...archiveGames);
   }
 
-  return recentGames
-    .sort((left, right) => Number(right.end_time || right.start_time || 0) - Number(left.end_time || left.start_time || 0))
-    .slice(0, MAX_RECENT_GAMES);
+  return allGames.sort((left, right) => Number(right.end_time || right.start_time || 0) - Number(left.end_time || left.start_time || 0));
 }
 
 async function fetchJsonWithTimeout(url, timeoutMessage, timeoutMs = 20000) {
@@ -381,7 +374,7 @@ async function buildView(dataset, filters) {
 
     const day = dailyMap.get(game.dateKey);
     day.games += 1;
-    if (game.durationSeconds !== null && Number.isFinite(game.durationSeconds)) {
+    if (game.timeClass !== "daily" && game.durationSeconds !== null && Number.isFinite(game.durationSeconds)) {
       day.totalTime += game.durationSeconds;
       day.timedGames += 1;
     }
@@ -779,7 +772,7 @@ function renderDailyTable(dailyStats, timeClassColumns) {
             <tr>
               <td>${day.date}</td>
               <td>${day.games}</td>
-              <td title="${day.timedGames} of ${day.games} games have duration data">${day.timedGames ? formatDuration(day.totalTime) : "Unavailable"}${day.timedGames && day.timedGames < day.games ? " (partial)" : ""}</td>
+              <td title="${day.timedGames} of ${day.games - (day.timeClasses.daily || 0)} live games have duration data. Daily games are excluded because their elapsed time includes time between moves.">${day.timedGames ? formatDuration(day.totalTime) : day.games === (day.timeClasses.daily || 0) ? "N/A (Daily only)" : "Unavailable"}${day.timedGames && day.timedGames < day.games - (day.timeClasses.daily || 0) ? " (partial)" : ""}</td>
               <td>${day.wins}</td>
               <td>${day.losses}</td>
               <td>${day.draws}</td>
