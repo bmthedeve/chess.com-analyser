@@ -1,8 +1,9 @@
-const API_BASE = "https://api.chess.com/pub/player";
+const API_BASE = "/api/player";
 const RESULT_KEYS = { win: "wins", loss: "losses", draw: "draws" };
 const TIME_CLASS_ORDER = ["bullet", "blitz", "rapid", "daily", "classical", "chess960"];
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_PRESET_DAYS = 30;
+const MAX_RECENT_GAMES = 20;
 
 const form = document.getElementById("search-form");
 const usernameInput = document.getElementById("username");
@@ -33,6 +34,8 @@ const dailyTableHead = document.getElementById("daily-table-head");
 const dailyTableBody = document.getElementById("daily-table-body");
 const rangeLabel = document.getElementById("range-label");
 const recentGames = document.getElementById("recent-games");
+const lossReviewList = document.getElementById("loss-review-list");
+const lossReviewDetail = document.getElementById("loss-review-detail");
 const whiteOpenings = document.getElementById("white-openings");
 const blackOpenings = document.getElementById("black-openings");
 
@@ -41,6 +44,7 @@ let currentView = null;
 let currentSort = { key: "date", direction: "desc" };
 let currentFilters = { preset: "all", startDate: "", endDate: "", timeClass: "all" };
 let currentRatingMode = "all";
+let selectedLossGameId = null;
 
 const RESULT_MAP = new Map([
   ["win", { category: "win", label: "Win" }],
@@ -141,18 +145,20 @@ form.addEventListener("submit", async (event) => {
       throw new Error("No public archives were found for this player.");
     }
 
-    setStatus(`Found ${archives.length} archive month(s). Loading games...`);
+    setStatus(`Found ${archives.length} archive month(s). Loading recent games...`);
     const games = await fetchAllGames(archives);
     if (!games.length) {
       throw new Error("No games were found in the public archives for this player.");
     }
 
-    currentDataset = buildDataset(games, username);
+    setStatus(`Processing ${games.length} recent games...`);
+    await yieldToBrowser();
+    currentDataset = await buildDataset(games, username);
     renderHeroProfile(profile, username);
     currentFilters = { preset: "all", startDate: "", endDate: "", timeClass: "all" };
     currentRatingMode = "all";
     configureFilters(currentDataset);
-    applyCurrentFilters();
+    await applyCurrentFilters();
     setStatus(`Loaded ${currentDataset.games.length} games for ${currentDataset.username}.`);
   } catch (error) {
     clearDashboard();
@@ -186,25 +192,75 @@ async function fetchPlayerProfile(username) {
 }
 
 async function fetchAllGames(archives) {
-  const allGames = [];
-  for (let index = 0; index < archives.length; index += 1) {
+  const recentGames = [];
+
+  for (let index = archives.length - 1; index >= 0; index -= 1) {
     const archiveUrl = archives[index];
-    setStatus(`Loading archive ${index + 1} of ${archives.length}...`);
-    const response = await fetch(archiveUrl);
-    if (!response.ok) {
-      throw new Error(`Could not load monthly archive: ${archiveUrl}`);
+    const archiveNumber = archives.length - index;
+    setStatus(`Loading recent archive ${archiveNumber}...`);
+
+    const data = await fetchJsonWithTimeout(
+      `/api/archive?url=${encodeURIComponent(archiveUrl)}`,
+      `Recent archive ${archiveNumber} timed out while loading.`,
+    );
+
+    const archiveGames = data.games || [];
+    recentGames.push(...archiveGames);
+
+    if (recentGames.length >= MAX_RECENT_GAMES) {
+      break;
     }
-    const data = await response.json();
-    allGames.push(...(data.games || []));
   }
-  return allGames;
+
+  return recentGames
+    .sort((left, right) => Number(right.end_time || right.start_time || 0) - Number(left.end_time || left.start_time || 0))
+    .slice(0, MAX_RECENT_GAMES);
 }
 
-function buildDataset(games, username) {
-  const normalizedGames = games
-    .map((game) => normalizeGame(game, username))
-    .filter(Boolean)
-    .sort((left, right) => right.endTime - left.endTime);
+async function fetchJsonWithTimeout(url, timeoutMessage, timeoutMs = 20000) {
+  let response;
+
+  try {
+    response = await fetch(url, {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new Error(timeoutMessage);
+    }
+    throw error;
+  }
+
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("Received an invalid response while loading Chess.com data.");
+  }
+
+  if (!response.ok) {
+    throw new Error(payload?.error || `Request failed with status ${response.status}.`);
+  }
+
+  return payload;
+}
+
+async function buildDataset(games, username) {
+  const normalizedGames = [];
+
+  for (let index = 0; index < games.length; index += 1) {
+    const normalized = normalizeGame(games[index], username);
+    if (normalized) {
+      normalizedGames.push(normalized);
+    }
+
+    if ((index + 1) % 100 === 0) {
+      setStatus(`Processing games ${index + 1} of ${games.length}...`);
+      await yieldToBrowser();
+    }
+  }
+
+  normalizedGames.sort((left, right) => right.endTime - left.endTime);
 
   const timeClassColumns = [...new Set(normalizedGames.map((game) => game.timeClass))].sort(sortTimeClasses);
   const dateKeys = normalizedGames.map((game) => game.dateKey);
@@ -243,17 +299,22 @@ function normalizeGame(game, username) {
   const endTime = Number(game.end_time || game.start_time || 0) * 1000;
   const date = new Date(endTime);
   const headers = parsePgnHeaders(game.pgn || "");
+  const pgnMoves = parsePgnMoves(game.pgn || "");
 
   return {
+    id: buildGameId(game, username, endTime),
     color,
     opponent: opponent?.username || "Unknown",
     timeControl: game.time_control || "Unknown",
     timeClass: game.time_class || "unknown",
     endTime,
+    durationSeconds: getGameDurationSeconds(game, headers),
     endLabel: formatDateTime(date),
     dateKey: formatDateKey(date),
     weekday: date.getDay(),
     hour: date.getHours(),
+    url: game.url || "",
+    pgnMoves,
     result,
     winReason: result.category === "win" ? deriveWinReason(opponentResult.label) : "",
     rating: Number(player.rating || 0) || null,
@@ -262,8 +323,21 @@ function normalizeGame(game, username) {
   };
 }
 
-function buildView(dataset, filters) {
-  const filteredGames = dataset.games.filter((game) => matchesFilters(game, filters));
+async function buildView(dataset, filters) {
+  const filteredGames = [];
+
+  for (let index = 0; index < dataset.games.length; index += 1) {
+    const game = dataset.games[index];
+    if (matchesFilters(game, filters)) {
+      filteredGames.push(game);
+    }
+
+    if ((index + 1) % 200 === 0) {
+      setStatus(`Filtering games ${index + 1} of ${dataset.games.length}...`);
+      await yieldToBrowser();
+    }
+  }
+
   const timeClassColumns = dataset.timeClassColumns;
   const summary = {
     totalGames: 0,
@@ -298,12 +372,18 @@ function buildView(dataset, filters) {
         wins: 0,
         losses: 0,
         draws: 0,
+        totalTime: 0,
+        timedGames: 0,
         timeClasses: {},
       });
     }
 
     const day = dailyMap.get(game.dateKey);
     day.games += 1;
+    if (game.durationSeconds !== null && Number.isFinite(game.durationSeconds)) {
+      day.totalTime += game.durationSeconds;
+      day.timedGames += 1;
+    }
     day[RESULT_KEYS[game.result.category]] += 1;
     day.timeClasses[game.timeClass] = (day.timeClasses[game.timeClass] || 0) + 1;
   });
@@ -341,6 +421,7 @@ function buildView(dataset, filters) {
       .sort((left, right) => right[1] - left[1])
       .map(([label, count]) => ({ label, count })),
     recentGames: filteredGames.slice(0, 20),
+    recentLosses: filteredGames.filter((game) => game.result.category === "loss").slice(0, 8),
     ratingSeries: {
       all: buildRatingSeries(filteredGames),
       white: buildRatingSeries(filteredGames.filter((game) => game.color === "White")),
@@ -364,6 +445,7 @@ function renderDashboard(view) {
   renderHeatmap(view.heatmap);
   renderDailyTable(view.dailyStats, view.timeClassColumns);
   renderRecentGames(view.recentGames);
+  renderLossReview(view.recentLosses);
   renderOpenings(view.openings);
   rangeLabel.textContent = view.rangeLabel;
 }
@@ -390,15 +472,18 @@ function clearDashboard() {
     <tr>
       <th>Date</th>
       <th>Games</th>
+      <th>Total time</th>
       <th>Wins</th>
       <th>Losses</th>
       <th>Draws</th>
       <th>Win rate</th>
     </tr>
   `;
-  dailyTableBody.innerHTML = `<tr><td colspan="6" class="empty-cell">No results to show.</td></tr>`;
+  dailyTableBody.innerHTML = `<tr><td colspan="7" class="empty-cell">No results to show.</td></tr>`;
   recentGames.className = "recent-games empty-state";
   recentGames.textContent = "Recent games will appear here.";
+  lossReviewList.innerHTML = `<div class="empty-cell">Recent losses will appear here.</div>`;
+  lossReviewDetail.innerHTML = `<div class="empty-cell">Select a lost game to review it.</div>`;
   rangeLabel.textContent = "Click any column header to sort";
   hideTooltip();
 }
@@ -658,6 +743,7 @@ function renderDailyTable(dailyStats, timeClassColumns) {
   const columns = [
     { key: "date", label: "Date" },
     { key: "games", label: "Games" },
+    { key: "totalTime", label: "Total time" },
     { key: "wins", label: "Wins" },
     { key: "losses", label: "Losses" },
     { key: "draws", label: "Draws" },
@@ -692,6 +778,7 @@ function renderDailyTable(dailyStats, timeClassColumns) {
             <tr>
               <td>${day.date}</td>
               <td>${day.games}</td>
+              <td title="${day.timedGames} of ${day.games} games have duration data">${day.timedGames ? formatDuration(day.totalTime) : "Unavailable"}${day.timedGames && day.timedGames < day.games ? " (partial)" : ""}</td>
               <td>${day.wins}</td>
               <td>${day.losses}</td>
               <td>${day.draws}</td>
@@ -728,6 +815,110 @@ function renderRecentGames(games) {
       `,
     )
     .join("");
+}
+
+function renderLossReview(losses) {
+  if (!lossReviewList || !lossReviewDetail) {
+    return;
+  }
+
+  if (!losses.length) {
+    selectedLossGameId = null;
+    lossReviewList.innerHTML = `<div class="empty-cell">No losses in this filter.</div>`;
+    lossReviewDetail.innerHTML = `<div class="empty-cell">Select a lost game to review it.</div>`;
+    return;
+  }
+
+  if (!selectedLossGameId || !losses.some((game) => game.id === selectedLossGameId)) {
+    selectedLossGameId = losses[0].id;
+  }
+
+  lossReviewList.innerHTML = losses
+    .map(
+      (game) => `
+        <button type="button" class="review-loss-card${game.id === selectedLossGameId ? " active" : ""}" data-loss-id="${game.id}">
+          <div class="review-loss-title">${game.color} vs ${game.opponent}</div>
+          <div class="review-loss-meta">${game.result.label} • ${humanizeText(game.timeClass)} • ${game.endLabel}</div>
+          <div class="review-loss-submeta">${game.openingName}</div>
+        </button>
+      `,
+    )
+    .join("");
+
+  const selectedGame = losses.find((game) => game.id === selectedLossGameId) || losses[0];
+  renderLossReviewDetail(selectedGame);
+
+  lossReviewList.querySelectorAll("[data-loss-id]").forEach((button) => {
+    button.addEventListener("click", () => {
+      selectedLossGameId = button.dataset.lossId;
+      renderLossReview(losses);
+    });
+  });
+}
+
+function renderLossReviewDetail(game) {
+  if (!lossReviewDetail) {
+    return;
+  }
+
+  const moveRows = buildMoveRows(game.pgnMoves, game.color);
+
+  lossReviewDetail.innerHTML = `
+    <div class="review-header">
+      <div>
+        <h3>${game.color} vs ${game.opponent}</h3>
+        <p class="review-pgn-meta">${game.endLabel} • ${game.result.label} • ${humanizeText(game.timeClass)} • ${game.timeControl}</p>
+      </div>
+      <div class="review-actions">
+        ${game.url ? `<a class="review-link" href="${game.url}" target="_blank" rel="noreferrer">Open on Chess.com</a>` : ""}
+      </div>
+    </div>
+    <div class="review-grid">
+      <div class="review-stat">
+        <div class="review-stat-label">Opening</div>
+        <div class="review-stat-value">${game.openingName}</div>
+      </div>
+      <div class="review-stat">
+        <div class="review-stat-label">ECO</div>
+        <div class="review-stat-value">${game.openingCode || "N/A"}</div>
+      </div>
+      <div class="review-stat">
+        <div class="review-stat-label">Your Color</div>
+        <div class="review-stat-value">${game.color}</div>
+      </div>
+      <div class="review-stat">
+        <div class="review-stat-label">Moves</div>
+        <div class="review-stat-value">${game.pgnMoves.length}</div>
+      </div>
+    </div>
+    <div class="review-box review-analysis-pending">
+      <div class="review-box-title">Engine Review Slot</div>
+      <p class="review-analysis-note">This game is ready for move-by-move analysis. The next backend step is to run Stockfish on this PGN and return the exact mistake move, the better move, and the evaluation swing for each critical position.</p>
+    </div>
+    <div class="review-box">
+      <div class="review-box-title">Move List</div>
+      <div class="move-list">
+        ${moveRows.length ? moveRows.join("") : `<div class="empty-cell">No PGN moves found for this game.</div>`}
+      </div>
+    </div>
+  `;
+}
+
+function buildMoveRows(moves, playerColor) {
+  const rows = [];
+  for (let index = 0; index < moves.length; index += 2) {
+    const whiteMove = moves[index] || "";
+    const blackMove = moves[index + 1] || "";
+    const moveNumber = index / 2 + 1;
+    rows.push(`
+      <div class="move-row">
+        <div class="move-number">${moveNumber}.</div>
+        <div class="move-cell ${playerColor === "White" ? "player-move" : "opponent-move"}">${whiteMove || "-"}</div>
+        <div class="move-cell ${playerColor === "Black" ? "player-move" : "opponent-move"}">${blackMove || "-"}</div>
+      </div>
+    `);
+  }
+  return rows;
 }
 
 function renderOpenings(openings) {
@@ -815,12 +1006,14 @@ function syncFilterInputsFromPreset() {
   endDateInput.value = currentFilters.endDate;
 }
 
-function applyCurrentFilters() {
+async function applyCurrentFilters() {
   if (!currentDataset) {
     return;
   }
   syncFilterControls();
-  const view = buildView(currentDataset, currentFilters);
+  setStatus("Building dashboard view...");
+  await yieldToBrowser();
+  const view = await buildView(currentDataset, currentFilters);
   renderDashboard(view);
 }
 
@@ -1052,6 +1245,29 @@ function describeResult(resultCode) {
   };
 }
 
+function getGameDurationSeconds(game, headers) {
+  const parseUtc = (date, time) => {
+    if (!/^\d{4}\.\d{2}\.\d{2}$/.test(date || "") || !/^\d{2}:\d{2}:\d{2}$/.test(time || "")) return NaN;
+    return Date.parse(`${date.replace(/\./g, "-")}T${time}Z`) / 1000;
+  };
+  const start = Number(game.start_time) > 0
+    ? Number(game.start_time)
+    : parseUtc(headers.UTCDate, headers.UTCTime);
+  const end = Number(game.end_time) > 0
+    ? Number(game.end_time)
+    : parseUtc(headers.EndDate || headers.UTCDate, headers.EndTime);
+  return Number.isFinite(start) && Number.isFinite(end) && end >= start
+    ? Math.round(end - start)
+    : null;
+}
+
+function formatDuration(seconds) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = seconds % 60;
+  return [hours ? `${hours}h` : "", hours || minutes ? `${minutes}m` : "", `${remainder}s`].filter(Boolean).join(" ");
+}
+
 function parsePgnHeaders(pgn) {
   const headers = {};
   const matches = pgn.matchAll(/\[(\w+)\s+"([^"]*)"\]/g);
@@ -1059,6 +1275,25 @@ function parsePgnHeaders(pgn) {
     headers[match[1]] = match[2];
   }
   return headers;
+}
+
+function parsePgnMoves(pgn) {
+  const withoutHeaders = pgn.replace(/\[[^\]]*\]\s*/g, " ");
+  const withoutComments = withoutHeaders
+    .replace(/\{[^}]*\}/g, " ")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\$\d+/g, " ");
+
+  return withoutComments
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .filter((token) => !/^\d+\.(\.\.)?$/.test(token))
+    .filter((token) => !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(token));
+}
+
+function buildGameId(game, username, endTime) {
+  return `${username}-${game.time_class || "unknown"}-${endTime}-${game.url || "game"}`;
 }
 
 function deriveWinReason(opponentLabel) {
@@ -1156,6 +1391,12 @@ function handleTooltipMove(event) {
 
 function hideTooltip() {
   chartTooltip.hidden = true;
+}
+
+function yieldToBrowser() {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
 }
 
 function formatDateKey(date) {

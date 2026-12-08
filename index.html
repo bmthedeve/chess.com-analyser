@@ -182,6 +182,7 @@
                 <tr>
                   <th>Date</th>
                   <th>Games</th>
+                  <th>Total time</th>
                   <th>Wins</th>
                   <th>Losses</th>
                   <th>Draws</th>
@@ -190,7 +191,7 @@
               </thead>
               <tbody id="daily-table-body">
                 <tr>
-                  <td colspan="6" class="empty-cell">
+                  <td colspan="7" class="empty-cell">
                     Search for a username to populate this table.
                   </td>
                 </tr>
@@ -208,6 +209,24 @@
           </div>
           <div id="recent-games" class="recent-games empty-state">
             Recent games will appear here.
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Loss Review</p>
+              <h2>Review your latest lost games</h2>
+            </div>
+            <p class="panel-note">The app currently loads the latest 20 public games for faster review.</p>
+          </div>
+          <div class="loss-review-layout">
+            <div id="loss-review-list" class="loss-review-list">
+              <div class="empty-cell">Recent losses will appear here.</div>
+            </div>
+            <div id="loss-review-detail" class="loss-review-detail">
+              <div class="empty-cell">Select a lost game to review it.</div>
+            </div>
           </div>
         </section>
 

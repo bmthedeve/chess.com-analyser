@@ -457,7 +457,8 @@ button:disabled {
 }
 
 .heatmap-layout,
-.openings-grid {
+.openings-grid,
+.review-layout {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;
@@ -547,9 +548,144 @@ th .sort-button.active {
 }
 
 .recent-games,
-.opening-list {
+.opening-list,
+.loss-review-list,
+.loss-review-detail {
   display: grid;
   gap: 12px;
+}
+
+.review-loss-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.56);
+  cursor: pointer;
+}
+
+.review-loss-card.active {
+  border-color: rgba(191, 86, 13, 0.28);
+  background:
+    linear-gradient(90deg, rgba(191, 86, 13, 0.1), transparent 55%),
+    rgba(255, 255, 255, 0.66);
+}
+
+.review-loss-title {
+  font-weight: 700;
+}
+
+.review-loss-meta,
+.review-loss-submeta,
+.review-analysis-note,
+.review-pgn-meta {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.review-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: start;
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.review-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.review-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.review-stat {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.58);
+}
+
+.review-stat-label {
+  color: var(--muted);
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.review-stat-value {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.review-box {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.56);
+}
+
+.review-box-title {
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.move-list {
+  display: grid;
+  gap: 10px;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.move-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 1fr;
+  gap: 10px;
+  align-items: start;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(66, 48, 29, 0.08);
+}
+
+.move-number {
+  color: var(--muted);
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.move-cell {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(31, 93, 122, 0.06);
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.move-cell.player-move {
+  background: rgba(109, 255, 0, 0.08);
+}
+
+.move-cell.opponent-move {
+  background: rgba(191, 86, 13, 0.08);
+}
+
+.review-analysis-pending {
+  border-style: dashed;
 }
 
 .game-card,
@@ -697,13 +833,22 @@ th .sort-button.active {
 @media (max-width: 860px) {
   .hero,
   .heatmap-layout,
-  .openings-grid {
+  .openings-grid,
+  .review-layout {
     grid-template-columns: 1fr;
   }
 
   .game-card,
   .opening-card {
     grid-template-columns: 1fr;
+  }
+
+  .review-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .review-header {
+    flex-direction: column;
   }
 
   .panel-header {
@@ -724,6 +869,10 @@ th .sort-button.active {
   .heat-grid-hour,
   .donut-grid,
   .summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .review-grid {
     grid-template-columns: 1fr;
   }
 
