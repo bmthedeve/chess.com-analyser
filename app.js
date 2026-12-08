@@ -1,4 +1,5 @@
-const API_BASE = "/api/player";
+// Use the public API so the dashboard also works on static hosts such as GitHub Pages.
+const API_BASE = "https://api.chess.com/pub/player";
 const RESULT_KEYS = { win: "wins", loss: "losses", draw: "draws" };
 const TIME_CLASS_ORDER = ["bullet", "blitz", "rapid", "daily", "classical", "chess960"];
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -169,7 +170,7 @@ form.addEventListener("submit", async (event) => {
 });
 
 async function fetchArchives(username) {
-  const response = await fetch(`${API_BASE}/${username}/games/archives`);
+  const response = await fetch(`${API_BASE}/${encodeURIComponent(username)}/games/archives`);
   if (!response.ok) {
     if (response.status === 404) {
       throw new Error("That username was not found on Chess.com.");
@@ -181,7 +182,7 @@ async function fetchArchives(username) {
 }
 
 async function fetchPlayerProfile(username) {
-  const response = await fetch(`${API_BASE}/${username}`);
+  const response = await fetch(`${API_BASE}/${encodeURIComponent(username)}`);
   if (!response.ok) {
     if (response.status === 404) {
       throw new Error("That username was not found on Chess.com.");
@@ -200,7 +201,7 @@ async function fetchAllGames(archives) {
     setStatus(`Loading recent archive ${archiveNumber}...`);
 
     const data = await fetchJsonWithTimeout(
-      `/api/archive?url=${encodeURIComponent(archiveUrl)}`,
+      archiveUrl,
       `Recent archive ${archiveNumber} timed out while loading.`,
     );
 
